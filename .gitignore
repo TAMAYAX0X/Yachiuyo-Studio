@@ -1,0 +1,42 @@
+# === 严禁上传任何用户自用配置、API Key、代理订阅与个人记忆 ===
+config.json
+*.env
+.env*
+data/*.db
+data/**/*.db
+data/*.json
+data/**/*.json
+data/uploads/
+data/self_backups/
+data/sandbox/
+cache/
+runtime/
+*.log
+*.bak
+*.tmp
+*.part
+
+# === B 站个人观影与登录凭证 ===
+bilibili/entries/
+bilibili/video_log.md
+bilibili/auth*.json
+
+# === 大体积本地 AI 引擎与大模型权重（通过一键安装助手或文档手动获取） ===
+GPT-SoVITS/
+ComfyUI/
+*.safetensors
+*.ckpt
+*.pth
+*.onnx
+*.bin
+*.gguf
+
+# === Python / IDE ===
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

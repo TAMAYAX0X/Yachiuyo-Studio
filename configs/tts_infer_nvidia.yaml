@@ -1,0 +1,24 @@
+# Yachiuyo Studio — GPT-SoVITS V2 英伟达 NVIDIA CUDA 推荐推理配置
+# 使用方式：复制到你的 GPT-SoVITS/GPT_SoVITS/configs/tts_infer.yaml，或启动时用 -c 指定本文件
+# 说明：
+#   - RTX 20/30/40/50 系显卡：保持 device: cuda, is_half: true（FP16 显存仅占 ~2.5GB，单句 < 1 秒）
+#   - GTX 16 系等不支持 FP16 的老卡：请将 is_half 改为 false
+#   - 无独显/纯 CPU 模式：请将 device 改为 cpu, is_half 改为 false
+
+custom:
+  bert_base_path: GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large
+  cnhuhbert_base_path: GPT_SoVITS/pretrained_models/chinese-hubert-base
+  device: cuda
+  is_half: true
+  t2s_weights_path: GPT_SoVITS/pretrained_models/gsv-v2final-pretrained/s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt
+  version: v2
+  vits_weights_path: GPT_SoVITS/pretrained_models/gsv-v2final-pretrained/s2G2333k.pth
+
+v2:
+  bert_base_path: GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large
+  cnhuhbert_base_path: GPT_SoVITS/pretrained_models/chinese-hubert-base
+  device: cuda
+  is_half: true
+  t2s_weights_path: GPT_SoVITS/pretrained_models/gsv-v2final-pretrained/s1bert25hz-5kh-longer-epoch=12-step=369668.ckpt
+  version: v2
+  vits_weights_path: GPT_SoVITS/pretrained_models/gsv-v2final-pretrained/s2G2333k.pth

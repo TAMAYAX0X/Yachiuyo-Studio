@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23d7e4f2' stroke-width='2'/%3E%3Crect x='13' y='13' width='6' height='6' fill='none' stroke='%237dd3fc' stroke-width='1.5' transform='rotate(45 16 16)'/%3E%3C/svg%3E" />
+<title>Yachiuyo Studio - 系统自检与服务拉起</title>
+<style>
+  :root {
+    --bg-base: #000000;
+    --bg-elevated: #0a0a0c;
+    --bg-panel: #101114;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text-primary: #eef2f6;
+    --text-secondary: #98a2b3;
+    --text-muted: #5d6676;
+    --accent: #d7e4f2;
+    --accent-cyan: #7dd3fc;
+    --accent-ok: #6ee7b7;
+    --accent-warn: #f59e0b;
+    --accent-err: #f87171;
+    --ring-glow: rgba(125, 211, 252, 0.18);
+    --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 纯净深黑画布 */
+  .boot-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #000000;
+    transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .boot-stage.fade-out {
+    opacity: 0;
+    transform: scale(1.018);
+  }
+
+  .bottom-meta {
+    position: fixed;
+    bottom: 24px;
+    right: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .bottom-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .meta-link-btn {
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+  }
+  .meta-link-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  /* =========================================================
+     莱茵生命风格精密大圆环验证动画 (Rhine Precision Ring)
+     ========================================================= */
+  .rhine-ring-wrap {
+    position: relative;
+    width: 256px;
+    height: 256px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 30px;
+  }
+
+  .rhine-svg {
+    width: 256px;
+    height: 256px;
+    overflow: visible;
+    filter: drop-shadow(0 0 18px var(--ring-glow));
+    transition: filter 0.4s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .boot-stage[data-phase="attention"] .rhine-svg {
+    --ring-glow: rgba(245, 158, 11, 0.22);
+  }
+
+  .boot-stage[data-phase="ready"] .rhine-svg {
+    --ring-glow: rgba(110, 231, 183, 0.28);
+    transform: scale(1.03);
+  }
+
+  .ring-rot-cw-slow {
+    transform-origin: 128px 128px;
+    animation: spin-cw 44s linear infinite;
+  }
+  .ring-rot-ccw-mid {
+    transform-origin: 128px 128px;
+    animation: spin-ccw 11s linear infinite;
+  }
+  .ring-rot-cw-fast {
+    transform-origin: 128px 128px;
+    animation: spin-cw 3.6s cubic-bezier(0.42, 0.08, 0.58, 0.92) infinite;
+  }
+  .ring-rot-ccw-slow {
+    transform-origin: 128px 128px;
+    animation: spin-ccw 24s linear infinite;
+  }
+
+  .boot-stage[data-phase="attention"] .ring-rot-cw-fast {
+    animation-duration: 9s;
+  }
+
+  .boot-stage[data-phase="ready"] .ring-rot-cw-fast,
+  .boot-stage[data-phase="ready"] .ring-rot-ccw-mid {
+    animation-play-state: paused;
+  }
+
+  @keyframes spin-cw {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes spin-ccw {
+    from { transform: rotate(360deg); }
+    to { transform: rotate(0deg); }
+  }
+
+  .ring-progress-arc {
+    transform-origin: 128px 128px;
+    transform: rotate(-90deg);
+    transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.35s ease;
+  }
+
+  /* 验证通过外扩光脉环 */
+  .verify-pulse-ring {
+    position: absolute;
+    inset: 16px;
+    border-radius: 50%;
+    border: 1px solid rgba(110, 231, 183, 0.65);
+    opacity: 0;
+    transform: scale(0.86);
+    pointer-events: none;
+  }
+  .boot-stage[data-phase="ready"] .verify-pulse-ring {
+    animation: pulse-expand 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes pulse-expand {
+    0% { opacity: 0.85; transform: scale(0.88); }
+    100% { opacity: 0; transform: scale(1.26); }
+  }
+
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .center-diamond {
+    width: 10px;
+    height: 10px;
+    border: 1px solid rgba(215, 228, 242, 0.65);
+    transform: rotate(45deg);
+    margin-bottom: 12px;
+    transition: border-color 0.3s, background-color 0.3s;
+  }
+  .boot-stage[data-phase="attention"] .center-diamond {
+    border-color: var(--accent-warn);
+    background-color: rgba(245, 158, 11, 0.25);
+  }
+  .boot-stage[data-phase="ready"] .center-diamond {
+    border-color: var(--accent-ok);
+    background-color: rgba(110, 231, 183, 0.35);
+  }
+
+  .ring-percent {
+    font-family: var(--font-mono);
+    font-size: 32px;
+    font-weight: 300;
+    letter-spacing: 0.06em;
+    color: var(--text-primary);
+    line-height: 1.1;
+  }
+
+  .ring-tag {
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+  }
+  .boot-stage[data-phase="attention"] .ring-tag {
+    color: var(--accent-warn);
+  }
+  .boot-stage[data-phase="ready"] .ring-tag {
+    color: var(--accent-ok);
+  }
+
+  /* 主状态标题 */
+  .boot-headline {
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    color: var(--text-primary);
+    margin-bottom: 24px;
+    min-height: 22px;
+    text-align: center;
+  }
+
+  /* 极简服务拉起列表 */
+  .service-list {
+    width: 460px;
+    max-width: calc(100vw - 48px);
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .service-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 12.5px;
+    transition: background 0.2s ease;
+  }
+
+  .service-row.is-active {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .svc-left {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+
+  .svc-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text-muted);
+    transition: background 0.25s, box-shadow 0.25s;
+  }
+  .svc-dot.checking,
+  .svc-dot.starting {
+    background: var(--accent-cyan);
+    box-shadow: 0 0 8px rgba(125, 211, 252, 0.65);
+    animation: dot-pulse 1.4s ease-in-out infinite;
+  }
+  .svc-dot.ready {
+    background: var(--accent-ok);
+    box-shadow: 0 0 8px rgba(110, 231, 183, 0.45);
+  }
+  .svc-dot.missing,
+  .svc-dot.failed {
+    background: var(--accent-warn);
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+  }
+  .svc-dot.skipped {
+    background: transparent;
+    border: 1px solid var(--text-muted);
+  }
+
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.82); }
+  }
+
+  .svc-name {
+    color: var(--text-primary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .svc-port {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    padding: 1px 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+  }
+
+  .svc-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .svc-right.ready { color: var(--accent-ok); }
+  .svc-right.missing,
+  .svc-right.failed { color: var(--accent-warn); }
+  .svc-right.skipped { color: var(--text-muted); }
+
+  /* =========================================================
+     现代原生 <dialog> 警告与分模块引导配置
+     ========================================================= */
+  dialog.boot-dialog {
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+    overflow: hidden;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), overlay 0.24s allow-discrete, display 0.24s allow-discrete;
+  }
+
+  @starting-style {
+    dialog.boot-dialog[open] {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+  }
+
+  dialog.boot-dialog::backdrop {
+    background: rgba(5, 6, 8, 0.74);
+    backdrop-filter: blur(8px);
+  }
+
+  /* 缺失警告弹窗 */
+  #missing-dialog {
+    width: 520px;
+    max-width: calc(100vw - 32px);
+    border-color: rgba(245, 158, 11, 0.36);
+  }
+
+  .dlg-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .warn-icon-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--accent-warn);
+  }
+
+  .dlg-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: 0.02em;
+  }
+
+  .dlg-subtitle {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .dlg-body {
+    padding: 18px 24px 20px;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+
+  .missing-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--border-subtle);
+    border-left: 2px solid var(--accent-warn);
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .missing-card:last-child { margin-bottom: 0; }
+
+  .missing-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .missing-card-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .missing-card-tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--accent-warn);
+    letter-spacing: 0.06em;
+  }
+
+  .missing-items-ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .missing-items-ul li {
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding-left: 12px;
+    position: relative;
+  }
+  .missing-items-ul li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent-warn);
+  }
+
+  .dlg-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 24px;
+    border-top: 1px solid var(--border-subtle);
+    background: rgba(0, 0, 0, 0.22);
+  }
+
+  .btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background 0.18s, border-color 0.18s, color 0.18s;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+  }
+  .btn-ghost:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .btn-primary {
+    background: var(--text-primary);
+    color: #090a0c;
+    font-weight: 600;
+  }
+  .btn-primary:hover {
+    background: #ffffff;
+  }
+
+  .btn-accent {
+    background: rgba(125, 211, 252, 0.14);
+    border-color: rgba(125, 211, 252, 0.4);
+    color: var(--accent-cyan);
+  }
+  .btn-accent:hover {
+    background: rgba(125, 211, 252, 0.22);
+  }
+
+  /* =========================================================
+     分模块引导配置全览面板 (#guide-dialog)
+     ========================================================= */
+  #guide-dialog {
+    width: 1140px;
+    max-width: calc(100vw - 40px);
+    height: 810px;
+    max-height: calc(100vh - 40px);
+  }
+
+  .guide-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .guide-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(0, 0, 0, 0.24);
+  }
+
+  .guide-topbar-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .guide-topbar-title h2 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .guide-topbar-title span {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  .guide-main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 244px 1fr;
+    min-height: 0;
+  }
+
+  .guide-sidebar {
+    border-right: 1px solid var(--border-subtle);
+    padding: 14px 12px;
+    overflow-y: auto;
+    background: rgba(0, 0, 0, 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .guide-nav-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+    padding: 4px 10px 8px;
+    text-transform: uppercase;
+  }
+
+  .guide-tab {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 10px 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .guide-tab:hover {
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-primary);
+  }
+  .guide-tab.active {
+    background: rgba(125, 211, 252, 0.07);
+    border-color: rgba(125, 211, 252, 0.3);
+    color: var(--text-primary);
+  }
+
+  .guide-tab-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .guide-tab-name {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .guide-tab-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  .badge {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-weight: 500;
+    border: 1px solid transparent;
+  }
+  .badge-missing {
+    color: var(--accent-warn);
+    border-color: rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.08);
+  }
+  .badge-ready {
+    color: var(--accent-ok);
+    border-color: rgba(110, 231, 183, 0.3);
+    background: rgba(110, 231, 183, 0.08);
+  }
+  .badge-skipped {
+    color: var(--text-muted);
+    border-color: var(--border-subtle);
+  }
+
+  .guide-content {
+    padding: 18px 24px;
+    overflow-y: auto;
+    user-select: text;
+  }
+
+  .gc-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 14px;
+  }
+  .gc-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .gc-en {
+    margin-top: 2px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+  }
+  .gc-summary {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  .gc-section {
+    margin-bottom: 15px;
+  }
+  .gc-section:last-child {
+    margin-bottom: 0;
+  }
+  .gc-section-title {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent-cyan);
+    margin-bottom: 8px;
+  }
+
+  .check-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .check-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+  }
+  .check-item.fail {
+    border-color: rgba(245, 158, 11, 0.3);
+    background: rgba(245, 158, 11, 0.045);
+  }
+  .check-item-left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .check-label { color: var(--text-primary); font-weight: 500; }
+  .check-path {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    word-break: break-all;
+  }
+  .check-status {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+  .check-status.ok { color: var(--accent-ok); }
+  .check-status.fail { color: var(--accent-warn); }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .step-card {
+    padding: 10px 13px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .step-card-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 4px;
+  }
+  .step-num {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--accent-cyan);
+    padding: 1px 6px;
+    border: 1px solid rgba(125, 211, 252, 0.35);
+    border-radius: 3px;
+  }
+  .step-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .step-desc {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .cmd-box {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0a0c10;
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    padding: 6px 10px;
+  }
+  .cmd-box code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #cbd5e1;
+    word-break: break-all;
+  }
+  .btn-copy {
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .btn-copy:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+
+  .guide-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-top: 1px solid var(--border-subtle);
+    background: rgba(0, 0, 0, 0.24);
+  }
+  .guide-footer-note {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .guide-footer-btns {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* 细滚动条 */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 3px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ring-rot-cw-slow, .ring-rot-ccw-mid, .ring-rot-cw-fast, .ring-rot-ccw-slow, .svc-dot {
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="boot-stage" id="boot-stage" data-phase="initializing">
+  <!-- 莱茵生命风格精密同心验证大圆环 -->
+  <div class="rhine-ring-wrap">
+    <div class="verify-pulse-ring"></div>
+    <svg class="rhine-svg" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+      <!-- 最外圈 72 格微米刻度盘 + 4 方向准星 -->
+      <g class="ring-rot-cw-slow" id="outer-ticks-group"></g>
+
+      <!-- 次外圈基准轨道 -->
+      <circle cx="128" cy="128" r="102" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+
+      <!-- 次外圈双段非对称反向扫描弧 -->
+      <g class="ring-rot-ccw-mid">
+        <circle cx="128" cy="128" r="102" stroke="rgba(215,228,242,0.55)" stroke-width="1.4"
+                stroke-dasharray="78 140 36 386" stroke-linecap="butt" />
+      </g>
+
+      <!-- 主进度的精确环形轨道 -->
+      <circle cx="128" cy="128" r="88" stroke="rgba(255,255,255,0.07)" stroke-width="2" />
+      <circle id="ring-progress-arc" class="ring-progress-arc"
+              cx="128" cy="128" r="88"
+              stroke="#d7e4f2" stroke-width="2.2"
+              stroke-dasharray="552.92" stroke-dashoffset="530"
+              stroke-linecap="round" />
+
+      <!-- 内圈高速柔滑扫掠弧 -->
+      <g class="ring-rot-cw-fast">
+        <circle cx="128" cy="128" r="76" stroke="rgba(125,211,252,0.72)" stroke-width="1.2"
+                stroke-dasharray="62 416" stroke-linecap="round" />
+        <circle cx="128" cy="128" r="76" stroke="rgba(255,255,255,0.22)" stroke-width="1"
+                stroke-dasharray="14 220 14 230" />
+      </g>
+
+      <!-- 最内圈虚线刻度环 -->
+      <g class="ring-rot-ccw-slow">
+        <circle cx="128" cy="128" r="64" stroke="rgba(255,255,255,0.14)" stroke-width="1"
+                stroke-dasharray="2 7" />
+      </g>
+
+      <!-- 静态四向精密定位短线 -->
+      <line x1="128" y1="8" x2="128" y2="18" stroke="rgba(215,228,242,0.45)" stroke-width="1" />
+      <line x1="128" y1="238" x2="128" y2="248" stroke="rgba(215,228,242,0.45)" stroke-width="1" />
+      <line x1="8" y1="128" x2="18" y2="128" stroke="rgba(215,228,242,0.45)" stroke-width="1" />
+      <line x1="238" y1="128" x2="248" y2="128" stroke="rgba(215,228,242,0.45)" stroke-width="1" />
+    </svg>
+
+    <div class="ring-center">
+      <div class="center-diamond"></div>
+      <div class="ring-percent" id="ring-percent">0%</div>
+      <div class="ring-tag" id="ring-tag">INITIALIZING</div>
+    </div>
+  </div>
+
+  <!-- 当前正在拉起的服务主提示 -->
+  <div class="boot-headline" id="boot-headline">正在初始化启动自检序列...</div>
+
+  <!-- 极简服务实时拉起列表 -->
+  <div class="service-list" id="service-list"></div>
+
+  <div class="bottom-meta">
+    <div class="bottom-actions">
+      <button type="button" class="meta-link-btn" id="btn-open-guide-anytime" onclick="openGuideModal()">模块配置指南</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1. 缺失警告弹窗（跳过 / 引导配置） -->
+<dialog id="missing-dialog" class="boot-dialog" aria-labelledby="missing-dlg-title">
+  <div class="dlg-header">
+    <div class="warn-icon-box" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+    </div>
+    <div>
+      <div class="dlg-title" id="missing-dlg-title">自检发现服务或组件缺失</div>
+      <div class="dlg-subtitle">以下模块未通过启动前自检，可选择跳过或按引导完成配置</div>
+    </div>
+  </div>
+  <div class="dlg-body" id="missing-dlg-body"></div>
+  <div class="dlg-footer">
+    <button type="button" class="btn btn-ghost" id="btn-missing-skip" onclick="handleSkipMissing()">跳过</button>
+    <button type="button" class="btn btn-primary" id="btn-missing-guide" onclick="openGuideFromWarning()">引导配置</button>
+  </div>
+</dialog>
+
+<!-- 2. 分模块详细配置引导面板 -->
+<dialog id="guide-dialog" class="boot-dialog" aria-labelledby="guide-dlg-title">
+  <div class="guide-shell">
+    <div class="guide-topbar">
+      <div class="guide-topbar-title">
+        <h2 id="guide-dlg-title">模块配置引导</h2>
+        <span>CONFIGURATION GUIDE</span>
+      </div>
+      <button type="button" class="btn btn-ghost" style="height:28px;padding:0 12px;font-size:12px;" onclick="closeGuideModal()">返回启动页</button>
+    </div>
+
+    <div class="guide-main">
+      <aside class="guide-sidebar" id="guide-sidebar"></aside>
+      <section class="guide-content" id="guide-content"></section>
+    </div>
+
+    <div class="guide-footer">
+      <div class="guide-footer-note" id="guide-footer-note">完成配置后点击重新自检，系统将自动校验并拉起对应服务</div>
+      <div class="guide-footer-btns">
+        <button type="button" class="btn btn-ghost" id="btn-guide-skip-one" onclick="skipCurrentGuideModule()">跳过此模块</button>
+        <button type="button" class="btn btn-accent" id="btn-guide-recheck" onclick="recheckAll()">重新自检</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  const URL_PARAMS = new URLSearchParams(window.location.search);
+  const DEMO_MISSING = URL_PARAMS.get('demo_missing') || '';
+  const OPEN_GUIDE_PARAM = URL_PARAMS.get('open_guide') || '';
+
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 88; // 552.92
+  let LATEST_STATE = null;
+  let ACTIVE_GUIDE_ID = 'bridge';
+  let WARNING_DISMISSED_KEY = '';
+  let REDIRECTING = false;
+  let INITIAL_PARAM_HANDLED = false;
+
+  // 1. 程序化生成莱茵生命风格 72 格微米刻度盘
+  (function buildOuterTicks() {
+    const g = document.getElementById('outer-ticks-group');
+    const ns = 'http://www.w3.org/2000/svg';
+    const count = 72;
+    for (let i = 0; i < count; i++) {
+      const deg = (i * 360) / count;
+      const rad = (deg * Math.PI) / 180;
+      const isMajor = i % 6 === 0;
+      const r1 = isMajor ? 112 : 115;
+      const r2 = 120;
+      const x1 = 128 + r1 * Math.cos(rad);
+      const y1 = 128 + r1 * Math.sin(rad);
+      const x2 = 128 + r2 * Math.cos(rad);
+      const y2 = 128 + r2 * Math.sin(rad);
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', x1.toFixed(2));
+      line.setAttribute('y1', y1.toFixed(2));
+      line.setAttribute('x2', x2.toFixed(2));
+      line.setAttribute('y2', y2.toFixed(2));
+      line.setAttribute('stroke', isMajor ? 'rgba(215,228,242,0.42)' : 'rgba(255,255,255,0.14)');
+      line.setAttribute('stroke-width', isMajor ? '1.2' : '0.8');
+      g.appendChild(line);
+    }
+  })();
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function statusTextMap(mod) {
+    switch (mod.status) {
+      case 'pending': return '等待自检';
+      case 'checking': return '自检中';
+      case 'starting': return mod.detail || '拉起中';
+      case 'ready': return mod.detail || '已就绪';
+      case 'missing': return mod.detail || '组件缺失';
+      case 'failed': return mod.detail || '启动异常';
+      case 'skipped': return '已跳过';
+      default: return mod.detail || '';
+    }
+  }
+
+  function renderState(data) {
+    LATEST_STATE = data;
+    const stage = document.getElementById('boot-stage');
+    stage.setAttribute('data-phase', data.phase || 'initializing');
+
+    const pct = Math.max(0, Math.min(100, Number(data.progress || 0)));
+    document.getElementById('ring-percent').textContent = pct + '%';
+
+    const arc = document.getElementById('ring-progress-arc');
+    arc.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(2));
+    if (data.phase === 'attention') {
+      arc.setAttribute('stroke', '#f59e0b');
+    } else if (data.phase === 'ready') {
+      arc.setAttribute('stroke', '#6ee7b7');
+    } else {
+      arc.setAttribute('stroke', '#d7e4f2');
+    }
+
+    const tagMap = {
+      initializing: 'INITIALIZING',
+      checking: 'SELF-DIAGNOSTIC',
+      starting: 'LAUNCHING SERVICES',
+      attention: 'ACTION REQUIRED',
+      ready: 'ACCESS GRANTED',
+    };
+    document.getElementById('ring-tag').textContent = tagMap[data.phase] || 'VERIFYING';
+    document.getElementById('boot-headline').textContent = data.headline || '正在准备运行环境...';
+
+    const listEl = document.getElementById('service-list');
+    listEl.innerHTML = (data.modules || []).map(m => {
+      const activeCls = (m.status === 'checking' || m.status === 'starting') ? ' is-active' : '';
+      return `
+        <div class="service-row${activeCls}">
+          <div class="svc-left">
+            <span class="svc-dot ${escHtml(m.status)}"></span>
+            <span class="svc-name">${escHtml(m.name)}</span>
+            <span class="svc-port">${escHtml(m.port)}</span>
+          </div>
+          <div class="svc-right ${escHtml(m.status)}">${escHtml(statusTextMap(m))}</div>
+        </div>
+      `;
+    }).join('');
+
+    // 如果处于打开的引导页中，刷新引导页状态
+    const guideDlg = document.getElementById('guide-dialog');
+    if (guideDlg.open) {
+      renderGuidePanel();
+    }
+
+    // 处理 URL 演示参数直接展开某模块引导页
+    if (!INITIAL_PARAM_HANDLED && OPEN_GUIDE_PARAM && data.guides && data.guides[OPEN_GUIDE_PARAM]) {
+      INITIAL_PARAM_HANDLED = true;
+      ACTIVE_GUIDE_ID = OPEN_GUIDE_PARAM;
+      openGuideModal(OPEN_GUIDE_PARAM);
+      return;
+    }
+
+    // 检测到缺失或失败模块 -> 弹出警告对话框（跳过 / 引导配置）
+    const missing = data.missing_modules || [];
+    const missKey = missing.map(m => m.id + ':' + m.status).join('|');
+    const missDlg = document.getElementById('missing-dialog');
+    if (missing.length > 0 && !guideDlg.open && !missDlg.open && missKey !== WARNING_DISMISSED_KEY) {
+      showMissingWarning(missing);
+    }
+
+    // 全部就绪且非演示模式 -> 完成光环脉冲后无缝进入 Studio
+    if (data.all_ready && !data.demo_mode && !REDIRECTING) {
+      REDIRECTING = true;
+      if (missDlg.open) missDlg.close();
+      if (guideDlg.open) guideDlg.close();
+      setTimeout(() => {
+        stage.classList.add('fade-out');
+        setTimeout(() => {
+          window.location.replace(data.target_url || 'http://127.0.0.1:18999/');
+        }, 420);
+      }, 780);
+    }
+  }
+
+  function showMissingWarning(missingModules) {
+    const body = document.getElementById('missing-dlg-body');
+    const hasRequiredMissing = missingModules.some(m => m.required);
+    body.innerHTML = missingModules.map(m => {
+      const items = (m.missing_items && m.missing_items.length)
+        ? m.missing_items
+        : [m.detail || '检测到必要组件缺失或服务未能就绪'];
+      const tag = m.required ? '核心必需' : '可选服务';
+      return `
+        <div class="missing-card">
+          <div class="missing-card-head">
+            <span class="missing-card-name">${escHtml(m.name)} (${escHtml(m.port)})</span>
+            <span class="missing-card-tag">${tag}</span>
+          </div>
+          <ul class="missing-items-ul">
+            ${items.map(it => `<li>${escHtml(it)}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+    }).join('');
+
+    const skipBtn = document.getElementById('btn-missing-skip');
+    skipBtn.textContent = hasRequiredMissing ? '仅跳过可选模块' : '跳过';
+
+    if (missingModules.length > 0) {
+      ACTIVE_GUIDE_ID = missingModules[0].id;
+    }
+
+    const dlg = document.getElementById('missing-dialog');
+    if (!dlg.open) dlg.showModal();
+  }
+
+  async function handleSkipMissing() {
+    const dlg = document.getElementById('missing-dialog');
+    if (LATEST_STATE && LATEST_STATE.missing_modules) {
+      WARNING_DISMISSED_KEY = LATEST_STATE.missing_modules.map(m => m.id + ':' + m.status).join('|');
+    }
+    if (dlg.open) dlg.close();
+    if (DEMO_MISSING) return;
+    try {
+      const r = await fetch('/api/boot/skip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ module_id: 'all_missing' }),
+      });
+      const data = await r.json();
+      renderState(data);
+    } catch (e) {}
+  }
+
+  function openGuideFromWarning() {
+    const missDlg = document.getElementById('missing-dialog');
+    if (missDlg.open) missDlg.close();
+    const firstMiss = (LATEST_STATE && LATEST_STATE.missing_modules && LATEST_STATE.missing_modules[0])
+      ? LATEST_STATE.missing_modules[0].id
+      : ACTIVE_GUIDE_ID;
+    openGuideModal(firstMiss);
+  }
+
+  function openGuideModal(moduleId) {
+    if (moduleId) ACTIVE_GUIDE_ID = moduleId;
+    else if (LATEST_STATE && LATEST_STATE.missing_modules && LATEST_STATE.missing_modules.length) {
+      ACTIVE_GUIDE_ID = LATEST_STATE.missing_modules[0].id;
+    }
+    renderGuidePanel();
+    const dlg = document.getElementById('guide-dialog');
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function closeGuideModal() {
+    const dlg = document.getElementById('guide-dialog');
+    if (dlg.open) dlg.close();
+  }
+
+  function selectGuideTab(mid) {
+    ACTIVE_GUIDE_ID = mid;
+    renderGuidePanel();
+  }
+
+  function renderGuidePanel() {
+    if (!LATEST_STATE || !LATEST_STATE.guides) return;
+    const mods = LATEST_STATE.modules || [];
+    const guides = LATEST_STATE.guides;
+    if (!guides[ACTIVE_GUIDE_ID] && mods.length) {
+      ACTIVE_GUIDE_ID = mods[0].id;
+    }
+
+    const sidebar = document.getElementById('guide-sidebar');
+    sidebar.innerHTML = `<div class="guide-nav-label">SYSTEM MODULES</div>` + mods.map(m => {
+      const active = m.id === ACTIVE_GUIDE_ID ? ' active' : '';
+      let badgeCls = 'badge-skipped';
+      let badgeTxt = '待检';
+      if (m.status === 'ready') { badgeCls = 'badge-ready'; badgeTxt = '已就绪'; }
+      else if (m.status === 'missing' || m.status === 'failed') { badgeCls = 'badge-missing'; badgeTxt = '缺失'; }
+      else if (m.status === 'skipped') { badgeCls = 'badge-skipped'; badgeTxt = '已跳过'; }
+      else if (m.status === 'starting') { badgeCls = 'badge-skipped'; badgeTxt = '拉起中'; }
+      return `
+        <button type="button" class="guide-tab${active}" onclick="selectGuideTab('${escHtml(m.id)}')">
+          <div class="guide-tab-row">
+            <span class="guide-tab-name">${escHtml(m.name)}</span>
+            <span class="badge ${badgeCls}">${badgeTxt}</span>
+          </div>
+          <div class="guide-tab-sub">${escHtml(m.en_name)} · ${escHtml(m.port)}</div>
+        </button>
+      `;
+    }).join('');
+
+    const curMod = mods.find(m => m.id === ACTIVE_GUIDE_ID) || mods[0];
+    const g = guides[ACTIVE_GUIDE_ID];
+    const content = document.getElementById('guide-content');
+
+    const checksHtml = (curMod && curMod.checks && curMod.checks.length)
+      ? curMod.checks.map(c => `
+          <div class="check-item ${c.ok ? '' : 'fail'}">
+            <div class="check-item-left">
+              <div class="check-label">${escHtml(c.label)}</div>
+              <div class="check-path">${escHtml(c.path)}</div>
+            </div>
+            <div class="check-status ${c.ok ? 'ok' : 'fail'}">${c.ok ? 'PASS' : 'MISSING'}</div>
+          </div>
+        `).join('')
+      : `<div class="check-item"><div class="check-label">暂无细项记录</div></div>`;
+
+    const reqHtml = (g.requirements || []).map(r => `<li>${escHtml(r)}</li>`).join('');
+
+    const stepsHtml = (g.steps || []).map((st, idx) => {
+      const num = String(idx + 1).padStart(2, '0');
+      const cmdBlock = st.cmd ? `
+        <div class="cmd-box">
+          <code>${escHtml(st.cmd)}</code>
+          <button type="button" class="btn-copy" onclick="copyCmd(this, ${JSON.stringify(st.cmd)})">复制</button>
+        </div>
+      ` : '';
+      return `
+        <div class="step-card">
+          <div class="step-card-head">
+            <span class="step-num">STEP ${num}</span>
+            <span class="step-title">${escHtml(st.title)}</span>
+          </div>
+          <div class="step-desc">${escHtml(st.desc)}</div>
+          ${cmdBlock}
+        </div>
+      `;
+    }).join('');
+
+    content.innerHTML = `
+      <div class="gc-head">
+        <div>
+          <div class="gc-title">${escHtml(g.name)}</div>
+          <div class="gc-en">${escHtml(g.en_name)} // PORT ${escHtml(g.port)}${g.required ? ' // REQUIRED' : ' // OPTIONAL'}</div>
+          <div class="gc-summary">${escHtml(g.summary)}</div>
+        </div>
+      </div>
+
+      <div class="gc-section">
+        <div class="gc-section-title">01 / 当前本地自检明细与路径要求</div>
+        <div class="check-list">${checksHtml}</div>
+      </div>
+
+      <div class="gc-section">
+        <div class="gc-section-title">02 / 分步配置说明与执行命令</div>
+        <div class="step-list">${stepsHtml}</div>
+      </div>
+    `;
+
+    const skipOneBtn = document.getElementById('btn-guide-skip-one');
+    if (curMod && curMod.required) {
+      skipOneBtn.style.display = 'none';
+    } else {
+      skipOneBtn.style.display = '';
+    }
+  }
+
+  function copyCmd(btn, text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = '已复制';
+        setTimeout(() => { btn.textContent = '复制'; }, 1400);
+      }).catch(() => {});
+    }
+  }
+
+  async function skipCurrentGuideModule() {
+    if (DEMO_MISSING) {
+      closeGuideModal();
+      return;
+    }
+    try {
+      const r = await fetch('/api/boot/skip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ module_id: ACTIVE_GUIDE_ID }),
+      });
+      const data = await r.json();
+      renderState(data);
+      const nextMiss = (data.missing_modules || [])[0];
+      if (nextMiss) {
+        ACTIVE_GUIDE_ID = nextMiss.id;
+        renderGuidePanel();
+      } else {
+        closeGuideModal();
+      }
+    } catch (e) {}
+  }
+
+  async function recheckAll() {
+    WARNING_DISMISSED_KEY = '';
+    closeGuideModal();
+    if (DEMO_MISSING) return;
+    try {
+      const r = await fetch('/api/boot/recheck', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await r.json();
+      renderState(data);
+    } catch (e) {}
+  }
+
+  async function pollStatus() {
+    if (REDIRECTING) return;
+    try {
+      const qs = DEMO_MISSING ? ('?demo_missing=' + encodeURIComponent(DEMO_MISSING)) : '';
+      const resp = await fetch('/api/boot/status' + qs, { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        renderState(data);
+      }
+    } catch (e) {
+      // Bootloader 重试
+    }
+    if (!REDIRECTING && !DEMO_MISSING) {
+      setTimeout(pollStatus, 450);
+    }
+  }
+
+  pollStatus();
+</script>
+</body>
+</html>

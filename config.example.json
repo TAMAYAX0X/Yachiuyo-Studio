@@ -1,0 +1,53 @@
+{
+  "apis": [
+    {
+      "name": "DeepSeek (国内直连推荐)",
+      "url": "https://api.deepseek.com",
+      "model": "deepseek-chat",
+      "key": ""
+    },
+    {
+      "name": "Gemini (多模态视觉推荐)",
+      "url": "https://generativelanguage.googleapis.com",
+      "model": "gemini-2.5-flash",
+      "key": ""
+    },
+    {
+      "name": "OpenAI / 兼容接口 (自定义)",
+      "url": "https://api.openai.com/v1",
+      "model": "gpt-4o-mini",
+      "key": ""
+    }
+  ],
+  "mode": "manual",
+  "manual_api": "DeepSeek (国内直连推荐)",
+  "http_proxy": "",
+  "socks_proxy": "",
+  "companion_name": "月见八千代",
+  "user_name": "管理员",
+  "voice": {
+    "enabled": true,
+    "engine": "gpt_sovits",
+    "auto_speak": true
+  },
+  "sovits": {
+    "enabled": true,
+    "api_url": "http://127.0.0.1:9880",
+    "refer_wav_path": "voice_samples/yachiyo_ref_sentence1.wav",
+    "prompt_text": "スワイプしようとしているそこな君、もう遅い時間だよ。今日は無理せずぐっすり寝ちゃおうね。",
+    "prompt_language": "ja",
+    "text_language": "ja"
+  },
+  "comfyui": {
+    "enabled": false,
+    "dir": "./ComfyUI",
+    "api_url": "http://127.0.0.1:8188"
+  },
+  "permissions": {
+    "allow_terminal": true,
+    "allow_file_write": true,
+    "allow_screen_capture": true
+  },
+  "permission_mode": "turbo",
+  "sandbox_enabled": false
+}
